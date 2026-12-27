@@ -4,7 +4,9 @@
 
 ## 開啟
 
-以一般瀏覽器開啟 index.html 或 welding-tracker.html，保留同層 welding-assets 資料夾。無需安裝套件；多頁 PDF、圖片與 ZIP 元件隨網站附上。
+以一般瀏覽器開啟 index.html 或 welding-tracker.html，保留同層 welding-assets 資料夾及 BKmatchImport.js。無需安裝套件；多頁 PDF、圖片與 ZIP 元件隨網站附上。
+
+新增「匯入 CAD 銲接點位」：位於平面圖標題列，支援 JSON 選檔／拖曳、預覽確認、座標校正、分圖重複防護及原始 CAD 資料保存。匯入後使用原有點位功能；完整外掛說明見 [BKmatchImport-使用說明.md](BKmatchImport-使用說明.md)，資料範例見 [BKmatchImport-example.json](BKmatchImport-example.json)。
 
 ## 主工具列
 

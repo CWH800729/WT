@@ -1,0 +1,11 @@
+{
+  "coordinateSystem": "normalized",
+  "origin": "top-left",
+  "width": 24000,
+  "height": 18000,
+  "count": 2,
+  "points": [
+    {"id":"W1","x":0.25,"y":0.35,"cadX":6000,"cadY":11700},
+    {"id":"W2","x":0.75,"y":0.60,"cadX":18000,"cadY":7200}
+  ]
+}
