@@ -180,7 +180,8 @@ function create(options){
  $('ptRefresh').onclick=refreshFiles;
  $('ptSearch').oninput=renderFiles;$('ptCompatible').onchange=renderFiles;
  root.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>$(button.dataset.close).close());
- return {chooseImport,chooseExport,importFile,exportFile,report,refreshFiles};
+ return {chooseImport,chooseExport,importFile,exportFile,report,refreshFiles,isBusy:()=>busy};
 }
 global.ProjectTransfer={create};
 })(window);
+

@@ -4,7 +4,7 @@
 
 ## 開啟
 
-以一般瀏覽器開啟 index.html 或 welding-tracker.html，保留同層 welding-assets 資料夾及 BKmatchImport.js。無需安裝套件；多頁 PDF、圖片與 ZIP 元件隨網站附上。
+以一般瀏覽器開啟 index.html 或 welding-tracker.html，保留同層 welding-assets 資料夾、BKmatchImport.js 及 project-transfer.js。無需安裝套件；多頁 PDF、圖片與 ZIP 元件隨網站附上。
 
 新增「匯入 CAD 銲接點位」：位於平面圖標題列，支援 JSON 選檔／拖曳、預覽確認、座標校正、分圖重複防護及原始 CAD 資料保存。匯入後使用原有點位功能；完整外掛說明見 [BKmatchImport-使用說明.md](BKmatchImport-使用說明.md)，資料範例見 [BKmatchImport-example.json](BKmatchImport-example.json)。
 
@@ -65,3 +65,6 @@
 列印與另存 PDF：首張圖面為 A3 橫向，第二張起圖面為 A4 橫向，點位細項維持 A4 直向。圖面與右側說明維持 75%／25%。
 
 長度／缺失 CSV 依檢驗流程匯出「二檢完成、二檢後缺失、二檢後重新電銲、三檢完成」的柱子與點位；三檢及重銲均代表已經過二檢。預定與僅電銲後不列入。沿用目前篩選與勾選範圍；按鈕維持可點選；無符合項目時顯示原因及調整篩選／勾選提示，不顯示忙碌游標。完整專案 ZIP 內同名長度 CSV 採相同規則，project.json 仍完整保存所有資料。
+
+
+清空本機資料：右下角齒輪 →「其他工具與圖面匯出」→「清空本網站資料」。確認視窗列出圖面、柱子、點位與照片數；確認後清除本網站 IndexedDB 內全部資料與 weldingTracker 命名空間的本機／分頁設定，再重新載入。含所有施工、檢驗、CAD、尺寸、照片及復原紀錄；無法復原，請先匯出 ZIP。匯入、儲存或處理照片中會先阻擋清空。支援的瀏覽器會通知同網站分頁暫停儲存並重新載入，已開輸出預覽也會關閉；較舊瀏覽器請先關閉其他同網站分頁。其他網站／工具的資料及已下載備份不會刪除。瀏覽器管理的通用 HTTP 快取與空的資料庫結構不清除。
