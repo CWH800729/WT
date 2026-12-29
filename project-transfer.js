@@ -75,7 +75,8 @@ function create(options){
  function askName(delivery){
   return new Promise(resolve=>{
    nameResolve=resolve;$('ptNameTitle').textContent=delivery==='nas'?'設定傳入 NAS 的檔名':'下載 ZIP 檔名';
-   $('ptName').value=delivery==='nas'?'':options.defaultName().replace(/\.zip$/i,'');
+   const suggested=delivery==='nas'?(options.nasDefaultName||options.defaultName)():options.defaultName();
+   $('ptName').value=suggested.replace(/\.zip$/i,'');
    $('ptNameError').textContent='';$('ptNameDialog').showModal();$('ptName').focus();
   });
  }
