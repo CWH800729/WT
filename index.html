@@ -467,9 +467,9 @@ window.weldingCadImporter=window.BKmatchImport?.mount({
 const projectTransfer=ProjectTransfer.create({
  app:'welding',controls:['backup','importProjectBtn'],accept:'.zip,.json',
  defaultName:()=>'電銲專案-'+safeName()+'.zip',
- getSource:()=>state.transferSource||null,setSource:async source=>{state.transferSource=structuredClone(source);await persist()},
+ hasProject:()=>!!(state.plans.length||state.points.length||state.boxes.length),getSource:()=>state.transferSource||null,setSource:async source=>{state.transferSource=structuredClone(source);await persist()},
  buildZip:buildWeldingZip,importProject:importWeldingProject,download
 });
-init().catch(e=>{$('storage').textContent='本機資料開啟失敗';message('無法開啟本機資料：'+e.message+'。請使用一般瀏覽模式，或匯入既有備份。')});
+init().then(()=>{void projectTransfer.checkLoadedSource()}).catch(e=>{$('storage').textContent='本機資料開啟失敗';message('無法開啟本機資料：'+e.message+'。請使用一般瀏覽模式，或匯入既有備份。')});
 </script></body></html>
 
