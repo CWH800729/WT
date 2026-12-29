@@ -466,7 +466,7 @@ window.weldingCadImporter=window.BKmatchImport?.mount({
 });
 const projectTransfer=ProjectTransfer.create({
  app:'welding',controls:['backup','importProjectBtn'],accept:'.zip,.json',
- defaultName:()=>'電銲專案'+safeName()+'.zip',
+ defaultName:()=>'電銲專案-'+safeName()+'.zip',
  getSource:()=>state.transferSource||null,setSource:async source=>{state.transferSource=structuredClone(source);await persist()},
  buildZip:buildWeldingZip,importProject:importWeldingProject,download
 });
