@@ -141,15 +141,16 @@ function create(options){
  async function upload(blob,name,expected,overwrite){const headers={'Content-Type':'application/zip','X-Defect-Export':'1','X-Defect-Filename':encodeURIComponent(name),'X-Project-Expected-Version':expected};if(overwrite)headers['X-Defect-Overwrite']='1';const response=await request('POST',API,{body:blob,headers,uploadProgress:true,onProgress:p=>report(60+p*.35,'上傳 '+name)});report(95,'正在等待 NAS 寫入完成…');if([409,412,428].includes(response.status))return {conflict:true,message:response.data?.message||'檔案已被其他人更新，請另存新檔'};if(response.status!==200||response.data?.ok!==true)throw Error(response.data?.message||'NAS 上傳失敗');return response.data}
 
  let differentialCapability;
- async function supportsDelta(){if(!options.prepareDelta||!options.buildDelta)return false;if(differentialCapability!==undefined)return differentialCapability;const r=await request('GET',API+'?action=capabilities&app='+options.app,{timeout:10000});if(r.status===200)return differentialCapability=r.data?.deltaProtocol===1;if([400,404].includes(r.status))return differentialCapability=false;throw Error(r.data?.message||'無法核對 NAS 傳輸能力')}
- async function uploadDelta(pack,name,expected,overwrite){const headers={'X-Defect-Export':'1','X-Defect-Filename':encodeURIComponent(name),'X-Project-Expected-Version':expected};if(overwrite)headers['X-Defect-Overwrite']='1';let difference;for(let retry=0;retry<60;retry++){difference=await request('POST',API+'?action=diff',{body:JSON.stringify({protocol:1,inventory:pack.inventory,source:pack.source}),headers:{...headers,'Content-Type':'application/json'}});if(difference.status!==503||!difference.data?.retryable)break;report(5,'NAS 正在核對來源，稍後自動重試…');await new Promise(resolve=>setTimeout(resolve,1000))}if([409,412,428].includes(difference.status))return {conflict:true,message:difference.data?.message||'來源已變更，請另存'};if(difference.status!==200||difference.data?.deltaProtocol!==1)throw Error(difference.data?.message||'差異核對失敗');const diff=difference.data;report(10,'沿用 '+diff.reusedPhotos+' 張照片；只傳 '+diff.missingPhotos.length+' 張新增照片、'+diff.missingPlans.length+' 張異動平面圖');const blob=await options.buildDelta(pack,diff,(p,msg)=>report(10+p*.45,msg));if(!(blob instanceof Blob)||blob.size>LIMIT)throw Error('差異資料過大或無法打包');const response=await request('POST',API+'?action=delta',{body:blob,headers:{...headers,'Content-Type':'application/zip'},uploadProgress:true,onProgress:p=>report(55+p*.4,'上傳異動資料 '+name)});report(95,'NAS 正在保存異動並更新完整備份…');if([409,412,428].includes(response.status))return {conflict:true,message:response.data?.message||'來源已變更，請另存'};if(response.status!==200||response.data?.ok!==true)throw Error(response.data?.message||'差異上傳未完成，原專案保持不變');return {...response.data,differential:true,uploadedBytes:blob.size}}
+ async function supportsDelta(){if(!options.prepareDelta||!options.buildDelta)return false;if(differentialCapability!==undefined)return differentialCapability;const r=await request('GET',API+'?action=capabilities&app='+options.app,{timeout:10000});if(r.status===200)return differentialCapability=r.data?.deltaProtocol===1&&(!options.changesOnly||r.data?.recordPatchProtocol===1);if([400,404].includes(r.status))return differentialCapability=false;throw Error(r.data?.message||'無法核對 NAS 傳輸能力')}
+ async function uploadDelta(pack,name,expected,overwrite){const headers={'X-Defect-Export':'1','X-Defect-Filename':encodeURIComponent(name),'X-Project-Expected-Version':expected};if(overwrite)headers['X-Defect-Overwrite']='1';let difference;for(let retry=0;retry<60;retry++){difference=await request('POST',API+'?action=diff',{body:JSON.stringify({protocol:pack.protocol,inventory:pack.inventory,source:pack.source,...(pack.protocol===2?{index:pack.index,order:pack.order}:{})}),headers:{...headers,'Content-Type':'application/json'}});if(difference.status!==503||!difference.data?.retryable)break;report(5,'NAS 正在核對來源，稍後自動重試…');await new Promise(resolve=>setTimeout(resolve,1000))}if([409,412,428].includes(difference.status))return {conflict:true,message:difference.data?.message||'來源已變更，請另存'};if(difference.status!==200||difference.data?.deltaProtocol!==1)throw Error(difference.data?.message||'差異核對失敗');const diff=difference.data;if(pack.protocol===2&&diff.recordPatchProtocol!==1)throw Error('NAS 尚未支援只傳修改紀錄');if(diff.nothingChanged)return {noop:true};report(10,'沿用 '+diff.reusedPhotos+' 張照片；只傳 '+diff.missingPhotos.length+' 張新增照片、'+diff.missingPlans.length+' 張異動平面圖');const blob=await options.buildDelta(pack,diff,(p,msg)=>report(10+p*.45,msg));if(!(blob instanceof Blob)||blob.size>LIMIT)throw Error('差異資料過大或無法打包');const response=await request('POST',API+'?action=delta',{body:blob,headers:{...headers,'Content-Type':'application/zip'},uploadProgress:true,onProgress:p=>report(55+p*.4,'上傳異動資料 '+name)});report(95,'NAS 正在保存修改紀錄…');if([409,412,428].includes(response.status))return {conflict:true,message:response.data?.message||'來源已變更，請另存'};if(response.status!==200||response.data?.ok!==true)throw Error(response.data?.message||'差異上傳未完成，原專案保持不變');return {...response.data,differential:true,uploadedBytes:blob.size}}
 
  async function exportFile(delivery,context){
   if(busy)return;
   return job(async()=>{
+   if(options.changesOnly&&delivery!=='nas')throw Error('已取消完整離線下載，請儲存至 NAS');
    let remote=remoteSource();const local=localFingerprint(),blocked=new Set();let warning='',unchanged=false;
    if(remote||local){report(0,'核對匯入檔案與 NAS 來源…');try{const result=await inspectLoadedSource();remote=result.remote;unchanged=result.state==='unchanged';if(['changed','removed'].includes(result.state)){warning='NAS 檔案已被更新或與匯入時內容不同，請另存新檔。';if(delivery==='nas'&&result.name)blocked.add(result.name.toLowerCase())}else if(result.state==='unverifiable')warning='暫時無法核對來源；匯出時會再次檢查目的檔案。'}catch(error){warning='目前無法核對 NAS 來源；匯出時會再次檢查目的檔案。'}}
-   let name=await askName(delivery,{warning,blocked});if(!name)return false;let blob=null,deltaPack=null;const useDelta=delivery==='nas'&&await supportsDelta();
+   let name=await askName(delivery,{warning,blocked});if(!name)return false;let blob=null,deltaPack=null;const useDelta=delivery==='nas'&&await supportsDelta();if(options.changesOnly&&!useDelta)throw Error('NAS 服務需更新為逐筆異動傳輸；已停止儲存，不會改傳完整專案');
    for(;;){
     let expected='missing',overwrite=false;
     if(delivery==='nas'){
@@ -159,14 +160,14 @@ function create(options){
       else{blocked.add(name.toLowerCase());name=await askName(delivery,{blocked,warning:'此檔案已被更新、屬於其他專案，或沒有可核對的匯入版本。請另存不同檔名。'});if(!name)return false;continue}
      }
     }
-    let deltaSaved=null;if(useDelta){if(!deltaPack)deltaPack=await options.prepareDelta((p,msg)=>report(p*.08,msg));deltaSaved=await uploadDelta(deltaPack,name,expected,overwrite)}
+    let deltaSaved=null;if(useDelta){if(!deltaPack)deltaPack=await options.prepareDelta((p,msg)=>report(p*.08,msg));deltaSaved=await uploadDelta(deltaPack,name,expected,overwrite);if(deltaSaved.noop){report(100,'沒有修改，不需傳送更新');return true}}
     if(!useDelta&&!blob){report(0,'正在整理完整專案…');const cap=delivery==='nas'?60:99;blob=await options.buildZip((p,message)=>report(p*cap/100,message||'正在產生 ZIP'),context);if(!(blob instanceof Blob))throw Error('ZIP 產生失敗')}
     if(delivery!=='nas'){options.download(blob,name);report(100,'ZIP 已產生並交付瀏覽器下載　'+name);return true}
     if(blob&&blob.size>LIMIT)throw Error('ZIP 超過 512 MB，請改用下載 ZIP');
     const saved=deltaSaved||await upload(blob,name,expected,overwrite);
     if(saved.conflict){blocked.add(name.toLowerCase());name=await askName(delivery,{blocked,warning:saved.message+'。請另存不同檔名。'});if(!name)return false;continue}
     if(saved.version){try{const source={kind:'nas',app:options.app,name,version:saved.version,size:saved.size??blob?.size??0,modified:Number(saved.modified),timestamp:saved.timestamp,importedAt:new Date().toISOString()};if(saved.differential)await options.afterDeltaSave?.(source,deltaPack);await options.setSource?.(source);clearSourceNotice()}catch{report(100,'已傳入 NAS，但本機版本記錄儲存失敗；下次請重新匯入　'+name);return true}}
-    report(100,saved.differential?'已差異更新 NAS　'+name+'｜新增照片 '+saved.uploadedPhotos+' 張、沿用 '+saved.reusedPhotos+' 張、移除 '+saved.removedPhotos+' 張；完整備份已保留':'已傳入 NAS　'+name+(saved.version?'':'（未取得版本，下次請重新匯入）'));return true;
+    report(100,saved.differential?'已差異更新 NAS　'+name+'｜新增照片 '+saved.uploadedPhotos+' 張、沿用 '+saved.reusedPhotos+' 張、移除 '+saved.removedPhotos+' 張；只傳送修改紀錄':'已傳入 NAS　'+name+(saved.version?'':'（未取得版本，下次請重新匯入）'));return true;
    }
   });
  }
@@ -217,9 +218,9 @@ function create(options){
     report(0,'先載入平面圖與點位，照片按需下載…');
     const url=API+'?action=core&app='+options.app+'&name='+encodeURIComponent(file.name)+(file.version?'&version='+encodeURIComponent(file.version):'');let response;
     for(let retry=0;retry<60;retry++){response=await request('GET',url,{onProgress:p=>report(p*.6,'讀取平面圖與點位')});if(response.status!==503||!response.data?.retryable)break;report(1,'NAS 正在自動整理照片索引，無需人工操作…');await new Promise(resolve=>setTimeout(resolve,1500))}
-    if(response.status===200&&response.data?.assetProtocol===1){const data=response.data,source={kind:'nas',app:options.app,name:file.name,version:data.version,size:data.size,modified:data.modified,timestamp:data.timestamp,importedAt:new Date().toISOString()};const result=await options.importCore(data.project,source,(p,msg)=>report(60+p*.39,msg));if(result===false){report(percent,'已取消匯入，目前專案保持不變');return false}await options.setSource?.(source);clearSourceNotice();report(100,'平面圖與點位已載入，照片按需下載；完整離線下載可補齊全部照片');return true}
+    if(response.status===200&&response.data?.assetProtocol===1){const data=response.data,source={kind:'nas',app:options.app,name:file.name,version:data.version,size:data.size,modified:data.modified,timestamp:data.timestamp,importedAt:new Date().toISOString()};const result=await options.importCore(data.project,source,(p,msg)=>report(60+p*.39,msg));if(result===false){report(percent,'已取消匯入，目前專案保持不變');return false}await options.setSource?.(source);clearSourceNotice();report(100,options.changesOnly?'平面圖與點位已載入；照片僅查看時載入，儲存只傳修改紀錄':'平面圖與點位已載入，照片按需下載；完整離線下載可補齊全部照片');return true}
     if(!(response.status===400&&response.data?.message==='操作不正確'))throw Error(response.data?.message||'專案資料讀取失敗；請保留目前資料');
-    report(0,'NAS 尚未提供分段讀取，改用完整 ZIP 匯入…');
+    if(options.changesOnly)throw Error('NAS 尚未支援先載入紀錄，已停止下載；請更新 NAS 服務');report(0,'NAS 尚未提供分段讀取，改用完整 ZIP 匯入…');
    }
    report(0,'正在從 NAS 下載 '+file.name);
    const url=API+'?action=download&app='+options.app+'&name='+encodeURIComponent(file.name);
@@ -231,7 +232,7 @@ function create(options){
  }
 
  function chooseImport(){if(!busy)$('ptImportDialog').showModal()}
- function chooseExport(){if(!busy)$('ptExportDialog').showModal()}
+ function chooseExport(){if(!busy){if(options.changesOnly)return exportFile('nas');$('ptExportDialog').showModal()}}
  $('ptImportNas').onclick=()=>{$('ptImportDialog').close();$('ptNasDialog').showModal();refreshFiles()};
  $('ptImportDevice').onclick=()=>{$('ptImportDialog').close();$('ptDeviceFile').click()};
  $('ptDeviceFile').accept=options.accept||'.zip';
@@ -239,6 +240,7 @@ function create(options){
  $('ptExportNas').onclick=()=>{$('ptExportDialog').close();exportFile('nas')};
  if(options.importCore){$('ptExportZip').textContent='完整離線下載 ZIP';$('ptExportDialog').querySelector('p').textContent='直接傳入 NAS 只上傳異動資料與新增照片；完整離線 ZIP 會補齊所有照片。舊 NAS 服務仍使用完整 ZIP 傳輸。';$('ptNasDialog').querySelector('p').textContent='先讀取平面圖與點位，照片按需下載。既有 ZIP 由服務自動整理，無需解壓。'}
  $('ptExportZip').onclick=()=>{$('ptExportDialog').close();exportFile('zip')};
+ if(options.changesOnly){$('ptExportZip').remove();$('ptExportDialog').querySelector('h3').textContent='儲存至 NAS';$('ptExportDialog').querySelector('p').textContent='僅傳修改紀錄、新增照片與異動圖面，不預先下載照片。';}
  $('ptRefresh').onclick=refreshFiles;
  $('ptSearch').oninput=renderFiles;$('ptCompatible').onchange=renderFiles;
  root.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>$(button.dataset.close).close());
