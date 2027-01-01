@@ -147,10 +147,9 @@ function create(options){
  async function exportFile(delivery,context){
   if(busy)return;
   return job(async()=>{
-   if(options.changesOnly&&delivery!=='nas')throw Error('已取消完整離線下載，請儲存至 NAS');
    let remote=remoteSource();const local=localFingerprint(),blocked=new Set();let warning='',unchanged=false;
    if(remote||local){report(0,'核對匯入檔案與 NAS 來源…');try{const result=await inspectLoadedSource();remote=result.remote;unchanged=result.state==='unchanged';if(['changed','removed'].includes(result.state)){warning='NAS 檔案已被更新或與匯入時內容不同，請另存新檔。';if(delivery==='nas'&&result.name)blocked.add(result.name.toLowerCase())}else if(result.state==='unverifiable')warning='暫時無法核對來源；匯出時會再次檢查目的檔案。'}catch(error){warning='目前無法核對 NAS 來源；匯出時會再次檢查目的檔案。'}}
-   let name=await askName(delivery,{warning,blocked});if(!name)return false;let blob=null,deltaPack=null;const useDelta=delivery==='nas'&&await supportsDelta();if(options.changesOnly&&!useDelta)throw Error('NAS 服務需更新為逐筆異動傳輸；已停止儲存，不會改傳完整專案');
+   let name=await askName(delivery,{warning,blocked});if(!name)return false;let blob=null,deltaPack=null;const useDelta=delivery==='nas'&&await supportsDelta();if(options.changesOnly&&delivery==='nas'&&!useDelta)throw Error('NAS 服務需更新為逐筆異動傳輸；已停止儲存，不會改傳完整專案');
    for(;;){
     let expected='missing',overwrite=false;
     if(delivery==='nas'){
@@ -232,7 +231,7 @@ function create(options){
  }
 
  function chooseImport(){if(!busy)$('ptImportDialog').showModal()}
- function chooseExport(){if(!busy){if(options.changesOnly)return exportFile('nas');$('ptExportDialog').showModal()}}
+ function chooseExport(){if(!busy)$('ptExportDialog').showModal()}
  $('ptImportNas').onclick=()=>{$('ptImportDialog').close();$('ptNasDialog').showModal();refreshFiles()};
  $('ptImportDevice').onclick=()=>{$('ptImportDialog').close();$('ptDeviceFile').click()};
  $('ptDeviceFile').accept=options.accept||'.zip';
@@ -240,7 +239,7 @@ function create(options){
  $('ptExportNas').onclick=()=>{$('ptExportDialog').close();exportFile('nas')};
  if(options.importCore){$('ptExportZip').textContent='完整離線下載 ZIP';$('ptExportDialog').querySelector('p').textContent='直接傳入 NAS 只上傳異動資料與新增照片；完整離線 ZIP 會補齊所有照片。舊 NAS 服務仍使用完整 ZIP 傳輸。';$('ptNasDialog').querySelector('p').textContent='先讀取平面圖與點位，照片按需下載。既有 ZIP 由服務自動整理，無需解壓。'}
  $('ptExportZip').onclick=()=>{$('ptExportDialog').close();exportFile('zip')};
- if(options.changesOnly){$('ptExportZip').remove();$('ptExportDialog').querySelector('h3').textContent='儲存至 NAS';$('ptExportDialog').querySelector('p').textContent='僅傳修改紀錄、新增照片與異動圖面，不預先下載照片。';}
+ if(options.changesOnly){$('ptExportZip').textContent='下載 ZIP 到本機';$('ptExportDialog').querySelector('h3').textContent='匯出專案';$('ptExportDialog').querySelector('p').textContent='直接傳入 NAS 只傳修改紀錄；下載本機 ZIP 時才補齊照片，包含完整專案資料。';}
  $('ptRefresh').onclick=refreshFiles;
  $('ptSearch').oninput=renderFiles;$('ptCompatible').onchange=renderFiles;
  root.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>$(button.dataset.close).close());
